@@ -1,0 +1,12 @@
+{
+  "name": "mlb-video-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MLB 影片製作站：把文字和數據變成影片，全部在瀏覽器完成",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

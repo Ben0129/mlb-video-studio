@@ -1,0 +1,152 @@
+/* 介面概念：外野的手動計分板。場景時間軸就是一張逐局比分表 */
+:root {
+  --board: #17382b; --deep: #0f281e; --raise: #1f4737; --slot: #0c2118;
+  --plate: #f4f1e3; --ink: #14241c; --chalk: #eef2e8; --dim: #a9c0b1; --rule: #33594a;
+  --lamp: #f2c230; --red: #ef7a62; --green: #7fd08f;
+  --num: "Saira Condensed", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --txt: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --r: 4px;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--deep); color: var(--chalk); font: 500 15px/1.6 var(--txt); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+h2, h3 { margin: 0; font-weight: 700; line-height: 1.35; text-wrap: balance; }
+h2 { font-size: 19px; } h3 { font-size: 15px; }
+p { margin: 0; } a { color: var(--lamp); }
+.boot { padding: 40px; }
+
+.shell { display: grid; min-height: 100dvh; grid-template: "top top top" auto "side stage edit" minmax(0, 1fr) "side line edit" auto / 372px minmax(0, 1fr) 324px; }
+@media (min-width: 1100px) { .shell { height: 100dvh; } }
+.top { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--rule); background: var(--deep); }
+.brand { font: 800 21px/1 var(--num); letter-spacing: .02em; white-space: nowrap; }
+.name { flex: 0 1 260px; min-width: 80px; background: transparent; border: 1px solid transparent; padding: 7px 9px; border-radius: var(--r); }
+.name:hover { border-color: var(--rule); }
+.grow { flex: 1; }
+
+/* 按鈕：主要動作是掛上去的數字牌，其餘是板子上的刻線 */
+.btn { min-height: 38px; padding: 6px 14px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--raise); color: var(--chalk); font-weight: 700; line-height: 1.3; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+.btn:hover { border-color: var(--dim); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.main { background: var(--plate); color: var(--ink); border-color: var(--plate); }
+.btn.main:hover { background: #fff; }
+.btn.wide { width: 100%; }
+.btn.small { min-height: 30px; padding: 3px 10px; font-size: 13px; }
+.btn.bare { background: none; border-color: transparent; color: var(--dim); }
+.btn.bare:hover { color: var(--chalk); border-color: var(--rule); }
+.btn[aria-pressed=true] { background: var(--plate); color: var(--ink); border-color: var(--plate); }
+
+.side { grid-area: side; border-right: 1px solid var(--rule); background: var(--board); display: flex; flex-direction: column; min-height: 0; }
+.edit { grid-area: edit; border-left: 1px solid var(--rule); background: var(--board); overflow: auto; padding: 16px; min-height: 0; }
+.tabs { display: flex; border-bottom: 1px solid var(--rule); background: var(--deep); }
+.tabs button { flex: 1; padding: 11px 4px 9px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--dim); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.tabs button:hover { color: var(--chalk); }
+.tabs button[aria-selected=true] { color: var(--chalk); border-bottom-color: var(--lamp); background: var(--board); }
+.tabs .only-m { display: none; }
+.pane { padding: 16px; overflow: auto; flex: 1; min-height: 0; }
+.stack { display: grid; gap: 14px; align-content: start; }
+.stack.tight { gap: 8px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > .fill { flex: 1; min-width: 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sect { border-top: 1px solid var(--rule); padding-top: 14px; }
+
+label.f { display: grid; gap: 4px; font-size: 13px; color: var(--dim); min-width: 0; }
+.in, label.f input:not([type=checkbox]):not([type=range]):not([type=color]), label.f select, label.f textarea { width: 100%; min-width: 0; min-height: 38px; padding: 7px 10px; background: var(--slot); border: 1px solid var(--rule); border-radius: var(--r); color: var(--chalk); font-size: 15px; }
+label.f textarea, textarea.in { min-height: 76px; resize: vertical; line-height: 1.6; }
+textarea.big { min-height: 168px; }
+.in::placeholder, textarea::placeholder { color: #7d9888; }
+label.c { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--lamp); flex: none; }
+input[type=range] { width: 100%; accent-color: var(--lamp); }
+input[type=color] { width: 44px; height: 34px; padding: 2px; background: var(--slot); border: 1px solid var(--rule); border-radius: var(--r); }
+.hint { font-size: 13px; color: var(--dim); }
+.err { color: var(--red); font-size: 14px; }
+.ok { color: var(--green); font-size: 14px; }
+
+.stage { grid-area: stage; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--deep); }
+.ratios { display: flex; gap: 6px; padding: 10px 16px; align-items: center; overflow-x: auto; }
+.ratios button { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: none; border: 1px solid transparent; border-radius: var(--r); color: var(--dim); font: 700 15px/1.2 var(--num); white-space: nowrap; }
+.ratios button i { display: block; border: 2px solid currentColor; border-radius: 2px; }
+.ratios button span { display: none; }
+.ratios button[aria-pressed=true] span { display: inline; }
+.ratios button:hover { color: var(--chalk); }
+.ratios button[aria-pressed=true] { color: var(--ink); background: var(--plate); }
+.view { flex: 1; min-height: 0; display: grid; place-items: center; padding: 4px 16px; container-type: size; }
+.view canvas { display: block; background: #000; box-shadow: 0 0 0 1px var(--rule); touch-action: pan-y; }
+.play { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+.play .btn { width: 46px; height: 40px; padding: 0; }
+.time { font: 700 17px/1 var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time small { color: var(--dim); font-size: 15px; }
+
+/* 逐局比分表 = 場景時間軸 */
+.line { grid-area: line; border-top: 1px solid var(--rule); background: var(--deep); padding: 10px 16px 14px; min-width: 0; }
+.score { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 6px; }
+.inn { flex: 1 0 84px; max-width: 132px; background: var(--slot); border: 0; padding: 0; display: grid; grid-template-rows: 24px 1fr 30px; border-radius: var(--r); overflow: hidden; color: var(--chalk); text-align: center; position: relative; }
+.inn b { font: 700 15px/24px var(--num); color: var(--dim); background: var(--board); }
+.inn span { padding: 7px 7px 5px; font-size: 13px; line-height: 1.35; min-height: 48px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.inn em { font: 800 19px/30px var(--num); font-style: normal; background: var(--raise); }
+.inn:hover span { background: #133023; }
+.inn[aria-current=true] { background: var(--plate); color: var(--ink); }
+.inn[aria-current=true] b { background: var(--lamp); color: var(--ink); }
+.inn[aria-current=true] em { background: #e2ddc6; }
+.inn[aria-current=true] span { background: none; }
+.inn.drop { box-shadow: -4px 0 0 var(--lamp); }
+.inn i { position: absolute; top: 7px; right: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+.inn.total { flex: 0 0 74px; background: var(--deep); position: sticky; right: 0; } .inn.total span { display: none; } .inn.total { grid-template-rows: 24px 1fr; } .inn.total em { font-size: 27px; background: none; align-self: center; }
+.inn.add { flex: 0 0 68px; background: none; border: 1px dashed var(--rule); display: grid; place-items: center; grid-template-rows: 1fr; color: var(--dim); font-weight: 700; font-size: 14px; }
+.inn.add:hover { color: var(--chalk); border-color: var(--dim); }
+
+.lib { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lib button { padding: 0; border: 1px solid var(--rule); border-radius: var(--r); background: var(--slot); text-align: left; overflow: hidden; color: var(--chalk); }
+.lib button:hover, .lib button:focus-visible { border-color: var(--lamp); }
+.lib canvas { width: 100%; aspect-ratio: 16/10; display: block; }
+.lib span { display: block; padding: 5px 9px 7px; font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.fix { display: grid; gap: 2px; background: var(--slot); border-left: 4px solid var(--green); padding: 9px 11px; font-size: 14px; border-radius: 0 var(--r) var(--r) 0; }
+.fix.suggest { border-color: var(--lamp); } .fix.warn { border-color: var(--red); } .fix.off { opacity: .6; }
+.fix .chg { font: 700 17px/1.35 var(--num); overflow-wrap: anywhere; } .fix .chg s { color: var(--dim); font-weight: 500; }
+.fix .row { margin-top: 5px; }
+.grid { overflow: auto; max-height: 300px; border: 1px solid var(--rule); border-radius: var(--r); }
+.grid table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.grid th, .grid td { border-bottom: 1px solid var(--rule); padding: 0; text-align: left; }
+.grid th { background: var(--deep); position: sticky; top: 0; font-size: 13px; padding: 6px 8px; color: var(--dim); white-space: nowrap; z-index: 1; }
+.grid td input { width: 100%; min-width: 74px; background: none; border: 0; padding: 6px 8px; font: 600 15px/1.3 var(--num); }
+.grid td input:focus { background: var(--slot); }
+.grid tr td:first-child input { min-width: 108px; font-family: var(--txt); font-size: 14px; }
+.grid td.x { width: 32px; } .grid td.x button { background: none; border: 0; color: var(--dim); width: 32px; height: 32px; }
+.who { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 9px 11px; width: 100%; border: 1px solid var(--rule); border-radius: var(--r); background: var(--slot); text-align: left; }
+.who:hover { border-color: var(--dim); } .who[aria-pressed=true] { border-color: var(--lamp); }
+.who small { display: block; color: var(--dim); font-size: 13px; }
+.count { display: flex; gap: 22px; } .count div { font-size: 13px; color: var(--dim); } .count b { display: block; font: 800 34px/1.1 var(--num); color: var(--chalk); }
+.flag { background: var(--slot); border-left: 4px solid var(--red); padding: 9px 11px; font-size: 14px; }
+.list { display: grid; gap: 6px; }
+.ov { display: grid; gap: 10px; background: var(--slot); padding: 10px; border-radius: var(--r); }
+details summary { cursor: pointer; font-weight: 700; padding: 4px 0; } details[open] summary { margin-bottom: 8px; }
+
+dialog { background: var(--board); color: var(--chalk); border: 1px solid var(--rule); border-radius: 6px; padding: 20px; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; }
+dialog::backdrop { background: rgba(5, 16, 11, .72); }
+dialog video { width: 100%; max-height: 52dvh; background: #000; display: block; }
+.opt { display: flex; gap: 10px; align-items: center; padding: 9px 11px; background: var(--slot); border-radius: var(--r); }
+.opt small { color: var(--dim); display: block; font-size: 13px; }
+.bar { height: 10px; background: var(--slot); border-radius: 5px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--lamp); width: 0; }
+.types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .types .btn { min-height: 52px; }
+#toasts { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; z-index: 50; width: max-content; max-width: calc(100vw - 32px); }
+.toast { background: var(--plate); color: var(--ink); padding: 10px 16px; border-radius: var(--r); font-weight: 700; box-shadow: 0 6px 24px rgba(0, 0, 0, .4); display: flex; gap: 14px; align-items: center; }
+.toast button { background: none; border: 0; text-decoration: underline; font-weight: 700; color: inherit; padding: 0; }
+
+@media (max-width: 1099px) {
+  .shell { display: block; }
+  .top { flex-wrap: wrap; padding: 8px 12px; } .top .hide-m { display: none; } .name { order: 5; flex: 1 1 100%; } .brand { font-size: 17px; } .top { gap: 6px; } .top .btn { padding: 6px 10px; white-space: nowrap; }
+  .stage { position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--rule); }
+  .view { flex: none; padding: 0 12px; } .ratios { padding: 8px 12px 6px; } .play { padding: 8px 12px; }
+  .line { padding: 10px 12px; } .side { border: 0; } .pane { overflow: visible; }
+  .tabs .only-m { display: block; } .edit { display: none; } .side.editing .pane { display: none; } .side.editing ~ .edit, .edit.show { display: block; border: 0; }
+  .btn { min-height: 44px; } .btn.small { min-height: 36px; } .play .btn { height: 44px; }
+  .in, label.f input:not([type=checkbox]), label.f select, label.f textarea { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: no-preference) { .toast { animation: drop .25s ease-out; } @keyframes drop { from { transform: translateY(14px); opacity: 0; } } }
