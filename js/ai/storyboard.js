@@ -1,5 +1,6 @@
 // 文字 → 分鏡 → 場景。核心原則：AI 只負責敘事與版面，
 // 數字只能來自「你寫的文字」或「你的資料庫」；兩邊都找不到的數字會標記出來請你確認
+import { arabic } from './numbers.js';
 import { uid, clamp } from '../util.js';
 import { METRICS, metric, findMetric, readStat, format } from '../data/metrics.js';
 import { mentionsIn, zhName } from '../data/names.js';
@@ -73,7 +74,7 @@ const same = (a, b) => Math.abs(a - b) < 1e-6 || Math.abs(a - b * 1000) < 1e-6 |
 
 /** 把分鏡轉成可編輯的場景，並檢查每個數字的出處 */
 export function buildScenes(plan, { db, text = '', season }) {
-  const known = numbersIn(text), who = (n) => { const r = db.resolve(n), p = r.player && (r.sure || r.player.id) ? r.player : null; return p ? { ...p } : { id: null, name_en: '', name_zh: String(n) }; };
+  const known = numbersIn(`${text} ${arabic(text)}`), who = (n) => { const r = db.resolve(n), p = r.player && (r.sure || r.player.id) ? r.player : null; return p ? { ...p } : { id: null, name_en: '', name_zh: String(n) }; };
   const disp = (p) => p.name_zh || p.name_en, pick = (v, set, d) => (v in set ? v : d);
   return plan.scenes.slice(0, 20).map((q, qi) => {
     const flags = [], ok = [...known], yr = Number(q.season) || season, players = (q.players || []).filter(Boolean).map(who), facts = (q.facts || []).filter((f) => f && Number.isFinite(Number(f.value))).map((f) => ({ ...f, value: Number(f.value), m: findMetric(f.metric) }));
@@ -118,13 +119,13 @@ export function buildScenes(plan, { db, text = '', season }) {
 }
 
 // ── 不用 AI 的內建規則 ────────────────────────────────
-const CUES = [[/全壘打|開轟|轟|紅不讓|homer/i, 'homerun-arc'], [/三振|K功|奪三振/i, 'strikeout-k'], [/盜壘|跑壘|得分|繞壘/, 'bases'], [/球速|初速|英里|mph/i, 'radar-gun'], [/變化球|滑球|曲球|指叉|速球|先發|投球|投手/, 'pitch-tunnel'], [/打擊|安打|揮棒|打者/, 'bat-swing'], [/冠軍|MVP|賽揚|獎|世界大賽/i, 'trophy'], [/連續|火燙|手感/, 'flame'], [/比分|比數|\d+\s*[比:：]\s*\d+/, 'flip-board']];
+const CUES = [[/全壘打|開轟|轟|紅不讓|homer|英尺|呎/i, 'homerun-arc'], [/三振|K功|奪三振/i, 'strikeout-k'], [/盜壘|跑壘|得分|繞壘/, 'bases'], [/球速|初速|英里|mph/i, 'radar-gun'], [/變化球|滑球|曲球|指叉|速球|先發|投球|投手/, 'pitch-tunnel'], [/打擊|安打|揮棒|打者/, 'bat-swing'], [/冠軍|MVP|賽揚|獎|世界大賽/i, 'trophy'], [/連續|火燙|手感/, 'flame'], [/比分|比數|\d+\s*[比:：]\s*\d+/, 'flip-board']];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WORDS = METRICS.flatMap((m) => [m.zh, ...m.alias.filter((a) => a.length > 1 || /[\u4e00-\u9fff]/.test(a)), ...(m.key.length > 2 ? [m.key] : [])].map((w) => [w, m])).filter(([w]) => !/^(年|月)$/.test(w)).sort((a, b) => b[0].length - a[0].length);
 const WRE = WORDS.map(([w]) => esc(w)).join('|'), NUM = '((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|\\.\\d+)\\s*(%)?';
 /** 從一句話抓出「誰、哪項數據、多少」 */
 export function extractFacts(line, last = '', people = []) {
-  const s = line.normalize('NFKC'), out = [], taken = [];
+  const s = arabic(line.normalize('NFKC')), out = [], taken = [];
   const free = (a, z) => !taken.some(([x, y]) => a < y && z > x), pitch = /投手|防禦率|ERA|WHIP|局|先發|勝投/i.test(s);
   const men = mentionsIn(s, people).map((n) => { const p = people.find((q) => (q.name_en || q.name_zh) === n), zh = [zhName(n), p?.name_zh, n, n.split(' ').pop(), ...(p?.aliases || [])].filter(Boolean).map((k) => s.toLowerCase().indexOf(k.toLowerCase())).filter((i) => i >= 0); return [n, zh.length ? Math.min(...zh) : 0]; }).sort((a, b) => a[1] - b[1]);
   const whoAt = (i) => men.filter(([, p]) => p <= i).at(-1)?.[0] || men[0]?.[0] || last;
@@ -152,7 +153,7 @@ export function offlinePlan(text, { db, ratio, theme, season }) {
     if (f.length) { const x = f[0]; f.forEach((y) => done.add(y)); scenes.push(mk({ type: 'stat', title: [zhName(x.name) || x.name, x.metric].filter(Boolean).join(' '), facts: [x], data_from: 'text', body: f[1] ? `${f[1].metric} ${format(f[1].value, findMetric(f[1].metric)?.fmt)}` : '', asset: cueOf(x.metric), dur: 4.5, caption: s })); return; }
     if (by[i].length) return;
     const a = cue(s); if (a) used.add(a);
-    if (a) { const d = s.match(/(\d{3})\s*(?:英尺|呎|ft)/i), sp = s.match(/(\d{2,3}(?:\.\d)?)\s*(?:英里|mph|哩)/i), sc = s.match(/(\d+)\s*[比:：]\s*(\d+)/); if (a === 'flip-board' && !sc || a === 'radar-gun' && !sp) { scenes.push(mk({ type: 'text', body: strip(s), dur: read(s) })); return; } scenes.push(mk({ type: 'motion', asset: a, asset_value: a === 'homerun-arc' ? d?.[1] || '' : sp?.[1] || '', asset_text: sc ? `${sc[1]}:${sc[2]}` : '', title: strip(s).length <= 18 ? strip(s) : '', caption: strip(s).length > 18 ? s : '', dur: read(s), trans: 'ball' })); return; }
+    if (a) { const z = arabic(s), d = z.match(/(\d{3})\s*(?:英尺|呎|ft)/i), sp = z.match(/(\d{2,3}(?:\.\d)?)\s*(?:英里|mph|哩)/i), sc = z.match(/(\d+)\s*[比:：]\s*(\d+)/); if (a === 'flip-board' && !sc || a === 'radar-gun' && !sp) { scenes.push(mk({ type: 'text', body: strip(s), dur: read(s) })); return; } scenes.push(mk({ type: 'motion', asset: a, asset_value: a === 'homerun-arc' ? d?.[1] || '' : sp?.[1] || '', asset_text: sc ? `${sc[1]}:${sc[2]}` : '', title: strip(s).length <= 18 ? strip(s) : '', caption: strip(s).length > 18 ? s : '', dur: read(s), trans: 'ball' })); return; }
     scenes.push(mk({ type: 'text', body: strip(s), dur: read(s), bg: i % 2 ? 'rays' : NONE }));
   });
   if (!all.length && men.length && db.seasons.length) { // 文字沒有數字，但資料庫有

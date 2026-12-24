@@ -2,7 +2,7 @@
 import { uid } from './util.js';
 import { asset, defaultsOf } from './render/assets.js';
 
-export const blankProject = () => ({ v: 1, title: '未命名影片', ratio: '16:9', theme: 'scoreboard', team: '', handle: '', credit: '', media: [], scenes: [{ id: uid(), type: 'title', dur: 4, trans: 'cut', title: '影片*標題*', sub: '點右側欄位開始編輯', asset: 'ball-spin', overlays: [] }] });
+export const blankProject = () => ({ v: 1, title: '未命名影片', ratio: '16:9', theme: 'scoreboard', team: '', handle: '', credit: '', media: [], music: { src: 'builtin:pulse', vol: 0.7, duck: true }, voice: null, captions: true, scenes: [{ id: uid(), type: 'title', dur: 4, trans: 'cut', title: '影片*標題*', sub: '點右側欄位開始編輯', asset: 'ball-spin', overlays: [] }] });
 const N = (label, metric, fmt = 'int') => ({ label, type: 'number', metric, fmt });
 export function newScene(type) {
   const s = { id: uid(), type, dur: 4, trans: 'slide', title: '', sub: '', caption: '', overlays: [] };
@@ -21,7 +21,7 @@ export function demoProject() {
   const A = { name_zh: '林示範', name_en: 'Demo Lin', number: '17', team: '', position: '外野手' }, B = { name_zh: '陳範例', name_en: 'Sample Chen', number: '99', team: '', position: '指定打擊' };
   const S = (o) => ({ id: uid(), sub: '', caption: '', overlays: [], trans: 'slide', ...o });
   return {
-    v: 1, title: '示範影片', ratio: '16:9', theme: 'scoreboard', team: '', handle: '@你的頻道', credit: '示範數據，人物與數字皆為虛構', media: [],
+    v: 1, title: '示範影片', ratio: '16:9', theme: 'scoreboard', team: '', handle: '@你的頻道', credit: '示範數據，人物與數字皆為虛構', media: [], music: { src: 'builtin:organ', vol: 0.7, duck: true }, voice: null, captions: true,
     scenes: [
       S({ type: 'title', dur: 3.6, trans: 'cut', title: '誰是本季*轟炸機*？', sub: '用五個場景看懂全壘打王之爭', asset: 'ball-spin', bg: 'dust' }),
       S({ type: 'motion', dur: 4, trans: 'ball', asset: 'homerun-arc', v: { value: 452 }, title: '這一球，飛出大牆', caption: '本季最遠的一發，飛行距離四百五十二英尺。' }),

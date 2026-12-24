@@ -35,7 +35,7 @@ export async function listModels(cfg) {
 }
 
 /** 送出指令，取回 JSON 字串 */
-export async function ask(cfg, { system, user, schema }, signal) {
+export async function ask(cfg, { system, user, schema, audio }, signal) {
   if (PROVIDERS[cfg.provider].key && !cfg.key) throw new Error('請先貼上 API 金鑰。');
   if (!cfg.model) throw new Error('請先選擇模型（按「讀取可用模型」）。');
   if (cfg.provider === 'claude') {
@@ -56,9 +56,19 @@ export async function ask(cfg, { system, user, schema }, signal) {
   }
   const sys = `${system}\n\n只輸出一個 JSON 物件，不要加說明文字。必須符合這份 JSON Schema：\n${JSON.stringify(schema)}`;
   if (cfg.provider === 'gemini') {
-    const j = await http(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json' } }) }, signal);
+    const j = await http(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }, ...(audio ? [{ inlineData: { mimeType: 'audio/wav', data: audio } }] : [])] }], generationConfig: { responseMimeType: 'application/json' } }) }, signal);
     const c = j.candidates?.[0]; if (!c?.content?.parts) throw new Error(`Gemini 沒有回覆內容${c?.finishReason ? `（${c.finishReason}）` : ''}`); return c.content.parts.map((p) => p.text || '').join('');
   }
   const j = await http(clean(cfg.base) + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', ...(cfg.key ? { Authorization: `Bearer ${cfg.key}` } : {}) }, body: JSON.stringify({ model: cfg.model, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }], response_format: { type: 'json_object' } }) }, signal);
   const out = j.choices?.[0]?.message?.content; if (!out) throw new Error('AI 沒有回覆內容，請再試一次。'); return out;
+}
+
+/** 語音轉文字（OpenAI 相容）。Whisper 系列會附上每一句的時間；gpt-transcribe 等新模型只有文字 */
+export async function transcribe(cfg, { blob, model, prompt, keywords = [] }, signal) {
+  if (!cfg.key && !/localhost|127\.0\.0\.1/.test(cfg.base)) throw new Error('請先貼上 API 金鑰。');
+  const f = new FormData(), timed = /whisper/i.test(model); f.append('file', blob, 'voice.wav'); f.append('model', model); if (prompt) f.append('prompt', prompt);
+  if (timed) { f.append('language', 'zh'); f.append('response_format', 'verbose_json'); f.append('timestamp_granularities[]', 'segment'); }
+  else { f.append('response_format', 'json'); if (/^gpt-transcribe/.test(model)) { f.append('languages[]', 'zh'); keywords.slice(0, 60).forEach((k) => f.append('keywords[]', k)); } }
+  const j = await http(clean(cfg.base) + '/audio/transcriptions', { method: 'POST', headers: cfg.key ? { Authorization: `Bearer ${cfg.key}` } : {}, body: f }, signal);
+  return { text: String(j.text || '').trim(), segments: (j.segments || []).map((s) => ({ s: Number(s.start), e: Number(s.end), text: String(s.text || '').trim() })).filter((s) => s.text && s.e > s.s) };
 }

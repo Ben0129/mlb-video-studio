@@ -1,5 +1,6 @@
 // 畫面合成：drawFrame(ctx, W, H, project, t, env) 對同一個 t 永遠畫出同一張圖
 // 預覽和輸出共用這一個函式，所以看到什麼、輸出就是什麼
+import { cuesNow, twoLines } from '../export/subtitles.js';
 import { seg, ease, lerp, clamp, rng, alpha, mix } from '../util.js';
 import { format } from '../data/metrics.js';
 import { findTeam } from '../data/teams.js';
@@ -183,11 +184,11 @@ function plate(ctx, x, y, w, h, q, c, u, t) {
   text(ctx, q.label, w / 2, h * 0.87, Math.min(h * 0.17, 32 * u), { w: 500, color: alpha(c.plateInk, 0.78), align: 'center', max: w * 0.9 }); ctx.restore();
 }
 
-function caption(ctx, f, s, c, t) {
-  if (!s.caption) return 0;
-  const px = (f.portrait ? 44 : 38) * f.u, parts = String(s.caption).split(/(?<=[。！？!?])/).map((q) => q.trim()).filter(Boolean), tot = parts.join('').length || 1; let acc = 0, cur = parts[0];
-  for (const p of parts) { if (t >= (acc / tot) * s.dur) cur = p; acc += p.length; }
-  const ls = wrap(ctx, cur, px, f.w * 0.94, 700).slice(0, 3), max = Math.max(...parts.map((p) => Math.min(3, wrap(ctx, p, px, f.w * 0.94, 700).length))), lh = px * 1.34, H = max * lh + 24 * f.u, y0 = f.y + f.h - 44 * f.u - H;
+/** 字幕：時間表和 SRT 檔共用。同一個場景固定保留最高的那一句，畫面才不會跳動 */
+function caption(ctx, f, project, s, c, t) {
+  if (project.captions === false) return 0; let from = 0; for (const q of project.scenes) { if (q === s) break; from += q.dur; }
+  const here = cuesNow(project).filter((q) => Math.min(q.e, from + s.dur) - Math.max(q.s, from) > 0.3); if (!here.length) return 0;
+  const px = (f.portrait ? 44 : 38) * f.u, fold = (q) => twoLines(q.text).split('\n').flatMap((l) => wrap(ctx, l, px, f.w * 0.94, 700)).slice(0, 3), cur = here.find((q) => from + t >= q.s && from + t < q.e), max = Math.max(...here.map((q) => fold(q).length)), lh = px * 1.34, H = max * lh + 24 * f.u, y0 = f.y + f.h - 44 * f.u - H, ls = cur ? fold(cur) : [];
   ls.forEach((l, i) => { const w = measure(ctx, l, px, 700) + 32 * f.u, y = y0 + (max - ls.length + i) * lh; ctx.fillStyle = c.dark ? 'rgba(0,0,0,.62)' : 'rgba(20,36,28,.9)'; ctx.fillRect(f.W / 2 - w / 2, y, w, lh + 0.5); text(ctx, l, f.W / 2, y + lh * 0.72, px, { color: '#fff', align: 'center' }); });
   return H + 14 * f.u;
 }
@@ -196,7 +197,7 @@ function drawScene(ctx, W, H, project, s, t, env) {
   const f = frameOf(W, H), c = resolveTheme(s.theme || project.theme, project.team);
   ctx.save(); backdrop(ctx, f, c, t);
   if (s.bg) { const a = asset(s.bg); if (a) drawAsset(ctx, f, c, s.bg, { x: 0, y: 0, w: W, h: H }, t, 1e9, {}, env); else drawAsset(ctx, f, c, s.bg, { x: 0, y: 0, w: W, h: H, cover: true }, t + 1, 1e9, {}, env); if (!a) { ctx.fillStyle = alpha(c.bg2, 0.62); ctx.fillRect(0, 0, W, H); } }
-  const foot = 44 * f.u, cap = s.caption ? caption(ctx, f, s, c, t) : 0, body = { ...f, h: f.h - foot - cap };
+  const foot = 44 * f.u, cap = caption(ctx, f, project, s, c, t), body = { ...f, h: f.h - foot - cap };
   (DRAW[s.type] || DRAW.title)(ctx, body, s, c, t, env, project);
   const px = 25 * f.u, fy = f.y + f.h - 6 * f.u, src = s.source ?? project.credit;
   if (src && s.type !== 'outro') text(ctx, src, f.x, fy, px, { color: c.sub, w: 500, max: f.w * 0.66 }); else if (src) text(ctx, src, W / 2, fy, px, { color: c.sub, w: 500, align: 'center', max: f.w });
@@ -236,4 +237,4 @@ export function drawFrame(ctx, W, H, project, t, env = {}) {
 }
 
 /** 專案用到的所有文字，讓網頁字型在開始繪製前先載入完成 */
-export function allText(project) { return [...new Set(JSON.stringify({ ...project, media: 0 }) + '0123456789.%—感謝收看還沒有資料庫這位球員的數據捕手視角其他英尺公里約號')].join(''); }
+export function allText(project) { return [...new Set(JSON.stringify({ ...project, media: 0, music: 0 }) + '0123456789.%—感謝收看還沒有資料庫這位球員的數據捕手視角其他英尺公里約號')].join(''); }

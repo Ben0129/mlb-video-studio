@@ -12,14 +12,18 @@ import { playersPane } from './ui/players.js';
 import { dataPane } from './ui/data.js';
 import { libraryPane } from './ui/library.js';
 import { editor } from './ui/edit.js';
+import { soundPane } from './ui/sound.js';
+import { waveStrip } from './ui/wave.js';
 import { exportDialog, addDialog, projectDialog } from './ui/dialogs.js';
+import { Player, mix, hasSound } from './audio/mix.js';
+import { saveProject, loadProject } from './store.js';
 
-export const app = { project: null, sel: 0, tab: 'text', t: 0, playing: false, db: null, env: new Env(), season: defaultSeason(), undo: [], redo: [], mem: {} };
+export const app = { project: null, sel: 0, tab: 'text', t: 0, playing: false, db: null, env: new Env(), season: defaultSeason(), undo: [], redo: [], mem: {}, player: new Player(), mute: false };
 const $ = {};
 
 // ── 狀態 ──────────────────────────────────────────────
 const snap = () => JSON.stringify({ ...app.project, media: undefined });
-let lastPush = 0, saveTimer, fontTimer;
+let lastPush = 0, saveTimer, fontTimer, soundTimer;
 /** 修改專案一律走這裡，才能復原與自動儲存。typing=true 時不重建右側欄位，避免游標跳走 */
 app.change = (fn, { typing = false } = {}) => {
   const before = snap(), now = performance.now(); fn(app.project);
@@ -27,11 +31,12 @@ app.change = (fn, { typing = false } = {}) => {
   app.sel = clamp(app.sel, 0, Math.max(0, app.project.scenes.length - 1)); app.touch({ typing });
 };
 app.touch = ({ typing = false } = {}) => {
-  app.dirty = true; drawLine(); if (!typing) drawEdit(); syncTop(); clearTimeout(saveTimer); saveTimer = setTimeout(() => kv.set('project', app.project).catch(() => app.toast('瀏覽器空間不足，無法自動儲存。請用「專案」下載備份。')), 500);
+  app.dirty = true; drawLine(); $.wave?.draw(); if (!typing) drawEdit(); syncTop(); clearTimeout(saveTimer); saveTimer = setTimeout(() => saveProject(app.project).catch(() => app.toast('瀏覽器空間不足，無法自動儲存。請用「專案」下載備份。')), 500);
   app.env.sync(app.project).then((n) => { if (n) app.dirty = true; }); clearTimeout(fontTimer); fontTimer = setTimeout(app.fonts, 250);
+  if (app.playing) { clearTimeout(soundTimer); soundTimer = setTimeout(() => app.playing && sound(), 200); }
 };
 const travel = (from, to) => { if (!from.length) return; to.push(snap()); app.project = { ...JSON.parse(from.pop()), media: app.project.media }; app.sel = clamp(app.sel, 0, app.project.scenes.length - 1); app.touch(); layout(); };
-app.load = (p) => { app.project = { ...blankProject(), ...p, media: p.media || [] }; app.undo = []; app.redo = []; app.sel = 0; app.t = Math.min(1.6, duration(p) / 2); app.touch(); layout(); drawPane(); };
+app.load = (p) => { app.project = { ...blankProject(), music: null, ...p, media: p.media || [] }; app.undo = []; app.redo = []; app.sel = 0; app.t = Math.min(1.6, duration(p) / 2); app.touch(); layout(); drawPane(); };
 app.saveDb = () => kv.set('db', app.db.local);
 app.scene = () => app.project.scenes[app.sel];
 /** 用到資料庫的數據時，自動標示來源（使用者已填寫就不動） */
@@ -51,9 +56,19 @@ app.ready = async () => { await app.fonts(); await app.env.sync(app.project); };
 app.season_ = (y) => { app.season = Number(y); };
 
 // ── 預覽 ──────────────────────────────────────────────
-app.seek = (t) => { app.t = clamp(t, 0, Math.max(0, duration(app.project) - 0.001)); app.dirty = true; };
+app.seek = (t) => { app.t = clamp(t, 0, Math.max(0, duration(app.project) - 0.001)); app.dirty = true; if (app.playing) sound(true); };
 app.select = (i, move = true) => { app.sel = i; const q = timeline(app.project)[i]; if (q && move) app.seek(q.start + Math.min(q.scene.dur * 0.62, Math.max(2.4, q.scene.dur - 0.6))); drawLine(); drawEdit(); $.score.children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
-app.play = (on = !app.playing) => { app.playing = on; if (on && app.t >= duration(app.project) - 0.05) app.t = 0; $.play.textContent = on ? '❚❚' : '▶'; $.play.setAttribute('aria-label', on ? '暫停' : '播放'); };
+app.play = (on = !app.playing) => {
+  app.playing = on; if (on && app.t >= duration(app.project) - 0.05) app.t = 0; $.play.textContent = on ? '❚❚' : '▶'; $.play.setAttribute('aria-label', on ? '暫停' : '播放');
+  if (on) { app.preview?.(); app.player.unlock(); sound(true); } else { app.waiting = false; app.player.stop(); }
+};
+/** 播放目前專案的聲音。混音沒變就不打斷；等聲音準備好，畫面才開始走 */
+let heard = null, turn = 0;
+async function sound(restart = false) {
+  const my = ++turn; if (app.mute || !hasSound(app.project)) { app.player.stop(); app.waiting = false; return; } if (restart || !app.player.node) app.waiting = true;
+  let buf; try { buf = await mix(app.project); } catch { if (my === turn) { app.waiting = false; app.toast('聲音讀取失敗，請重新匯入音樂或錄音'); } return; }
+  if (my !== turn || !app.playing) return; if (!restart && buf === heard && app.player.node) return; heard = buf; app.player.start(buf, app.t); app.waiting = false;
+}
 function layout() {
   if (!$.view || !app.project) return; const { W, H } = sizeOf(app.project.ratio, 1080), cs = getComputedStyle($.view), bw = $.view.clientWidth - parseFloat(cs.paddingLeft) * 2;
   // 手機：預覽區剛好貼合畫面比例，把空間留給編輯欄位
@@ -63,8 +78,8 @@ function layout() {
 let prev = 0;
 function loop(now) {
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now; const total = duration(app.project);
-  if (app.playing) { app.t += dt; if (app.t >= total) { app.t = total - 0.001; app.play(false); } app.dirty = true; const i = timeline(app.project).findIndex((q) => app.t < q.end); if (i >= 0 && i !== app.sel) { app.sel = i; drawLine(); drawEdit(); } }
-  if (app.dirty && !app.busy) { app.dirty = false; drawFrame($.canvas.getContext('2d'), $.canvas.width, $.canvas.height, app.project, app.t, app.env); $.seek.max = total; $.seek.value = app.t; $.time.replaceChildren(app.t.toFixed(1), h('small', {}, ` / ${total.toFixed(1)} 秒`)); }
+  if (app.playing && !app.waiting) { app.t = app.player.live ? app.player.time : app.t + dt; if (app.t >= total) { app.t = total - 0.001; app.play(false); } app.dirty = true; const i = timeline(app.project).findIndex((q) => app.t < q.end); if (i >= 0 && i !== app.sel) { app.sel = i; drawLine(); drawEdit(); } }
+  if (app.dirty && !app.busy) { app.dirty = false; drawFrame($.canvas.getContext('2d'), $.canvas.width, $.canvas.height, app.project, app.t, app.env); $.seek.max = total; $.seek.value = app.t; $.wave.head(); $.time.replaceChildren(app.t.toFixed(1), h('small', {}, ` / ${total.toFixed(1)} 秒`)); }
   requestAnimationFrame(loop);
 }
 function dragOverlay(e) {
@@ -90,7 +105,7 @@ function drawLine() {
 app.moveScene = (d) => { const i = app.sel, j = i + d; if (j < 0 || j >= app.project.scenes.length) return; app.change((p) => { const [m] = p.scenes.splice(i, 1); p.scenes.splice(j, 0, m); }); app.select(j); };
 
 // ── 版面 ──────────────────────────────────────────────
-const TABS = { text: ['文字生片', textPane], players: ['球員', playersPane], data: ['資料圖表', dataPane], lib: ['動畫素材', libraryPane] };
+const TABS = { text: ['文字生片', textPane], players: ['球員', playersPane], data: ['資料圖表', dataPane], lib: ['動畫素材', libraryPane], sound: ['聲音字幕', soundPane] };
 app.go = (tab) => { app.tab = tab; drawPane(); if (matchMedia('(max-width:1099px)').matches) $.side.scrollIntoView({ block: 'nearest' }); };
 function drawPane() {
   const ed = app.tab === 'edit'; $.side.classList.toggle('editing', ed);
@@ -107,17 +122,17 @@ function shell() {
   $.tabs = h('div', { class: 'tabs', role: 'tablist' }); $.pane = h('div', { class: 'pane', role: 'tabpanel' }); $.side = h('aside', { class: 'side' }, $.tabs, $.pane); $.edit = h('aside', { class: 'edit', 'aria-label': '編輯場景' });
   $.canvas = h('canvas', { 'aria-label': '影片預覽', role: 'img', onpointerdown: dragOverlay }); $.view = h('div', { class: 'view' }, $.canvas);
   $.ratios = h('div', { class: 'ratios', role: 'group', 'aria-label': '畫面比例' }, Object.entries(RATIOS).map(([k, r]) => { const m = 20 / Math.max(r.w, r.h); return h('button', { 'data-r': k, title: r.name, onclick: () => { app.change((p) => { p.ratio = k; }); layout(); } }, h('i', { style: { width: r.w * m + 'px', height: r.h * m + 'px' } }), k, h('span', {}, r.name)); }));
-  $.play = h('button', { class: 'btn main', 'aria-label': '播放', onclick: () => app.play() }, '▶'); $.seek = h('input', { type: 'range', min: 0, step: 0.01, value: 0, 'aria-label': '播放位置', oninput: (e) => { app.play(false); app.seek(Number(e.target.value)); const i = timeline(app.project).findIndex((q) => app.t < q.end); if (i >= 0 && i !== app.sel) { app.sel = i; drawLine(); drawEdit(); } } }); $.time = h('output', { class: 'time' }); $.score = h('div', { class: 'score' });
+  $.play = h('button', { class: 'btn main', 'aria-label': '播放', onclick: () => app.play() }, '▶'); $.seek = h('input', { type: 'range', min: 0, step: 0.01, value: 0, 'aria-label': '播放位置', oninput: (e) => { app.play(false); app.seek(Number(e.target.value)); const i = timeline(app.project).findIndex((q) => app.t < q.end); if (i >= 0 && i !== app.sel) { app.sel = i; drawLine(); drawEdit(); } } }); $.time = h('output', { class: 'time' }); $.mute = h('button', { class: 'btn small bare', 'aria-pressed': 'false', title: '只影響預覽，不影響輸出', onclick: () => { app.mute = !app.mute; $.mute.setAttribute('aria-pressed', String(app.mute)); if (app.playing) sound(true); } }, '靜音'); $.wave = waveStrip(app); $.score = h('div', { class: 'score' });
   document.getElementById('app').replaceChildren(h('div', { class: 'shell' },
     h('header', { class: 'top' }, h('div', { class: 'brand' }, 'MLB 影片製作站'), $.name, $.undo, $.redo, h('div', { class: 'grow' }), h('button', { class: 'btn', onclick: () => projectDialog(app, { demoProject, blankProject }) }, '專案'), h('button', { class: 'btn main', onclick: () => exportDialog(app) }, '輸出影片')),
-    $.side, h('main', { class: 'stage' }, $.ratios, $.view, h('div', { class: 'play' }, $.play, $.seek, $.time)), h('section', { class: 'line', 'aria-label': '場景時間軸' }, $.score), $.edit));
-  new ResizeObserver(layout).observe($.view);
+    $.side, h('main', { class: 'stage' }, $.ratios, $.view, h('div', { class: 'play' }, $.play, $.seek, $.time, $.mute)), h('section', { class: 'line', 'aria-label': '場景時間軸' }, $.score, $.wave.el), $.edit));
+  new ResizeObserver(layout).observe($.view); new ResizeObserver(() => $.wave.draw()).observe($.wave.el.parentNode);
   addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return; if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); app.play(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? travel(app.redo, app.undo) : travel(app.undo, app.redo); } });
 }
 app.savePNG = async () => { await app.ready(); const { W, H } = sizeOf(app.project.ratio, 1080), c = h('canvas', { width: W, height: H }); drawFrame(c.getContext('2d'), W, H, app.project, app.t, app.env); c.toBlob((b) => (b ? download(b, `${safeName(app.project.title)}-封面.png`) : app.toast('無法存成圖片')), 'image/png'); };
 
 (async () => {
-  const [saved, local] = await Promise.all([kv.get('project').catch(() => null), kv.get('db').catch(() => null)]); app.project = saved?.scenes ? saved : demoProject(); app.db = await Database.open(local);
+  const [saved, local] = await Promise.all([loadProject().catch(() => null), kv.get('db').catch(() => null)]); app.project = saved?.scenes ? saved : demoProject(); app.db = await Database.open(local);
   if (app.db.seasons.length && !app.db.seasons.includes(app.season)) app.season = app.db.seasons[0];
   shell(); app.load(app.project); if (app.db.error) app.toast(`資料庫讀取失敗：${app.db.error}`); await app.ready(); layout(); requestAnimationFrame(loop); window.__app = app;
 })();

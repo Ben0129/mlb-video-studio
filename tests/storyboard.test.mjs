@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Database } from '../js/data/db.js';
 import { SCHEMA, buildPrompt, buildScenes, offlinePlan, parseStoryboard } from '../js/ai/storyboard.js';
+import { arabic } from '../js/ai/numbers.js';
 import { SCENES } from '../js/render/engine.js';
 import { dbFrom } from './helpers.mjs';
 
@@ -51,4 +52,16 @@ test('Schema 符合結構化輸出的限制：每個物件都列出全部必填�
     if (n.type === 'array') walk(n.items);
   })(SCHEMA);
   assert.match(buildPrompt('x', { db: new Database(), ratio: '16:9', theme: 'night', season: 2026 }).system, /資料庫是空的/);
+});
+
+test('口說內容的國字數字也能變成圖表，而且不會被誤標', () => {
+  const s = make('賈吉和大谷的 MVP 之爭！賈吉打擊率三成三一、五十三支全壘打。大谷翔平打擊率兩成八二，五十五轟。最遠的一發飛了四百五十英尺。'), c = s.find((x) => x.type === 'compare');
+  assert.deepEqual(c.items.map((i) => [i.label, i.a, i.b]), [['打擊率', 0.331, 0.282], ['全壘打', 53, 55]]);
+  assert.equal(Number(s.find((x) => x.type === 'motion' && x.asset === 'homerun-arc').v.value), 450);
+  assert.deepEqual(s.flatMap((x) => x.flags), []);
+});
+
+test('國字數字轉換：不會動到一般用語', () => {
+  for (const [a, b] of [['一百六十二場', '162場'], ['一百零五分打點', '105分打點'], ['一百五英里', '150英里'], ['防禦率二點三五', '防禦率2.35'], ['二〇二六年', '2026年'], ['打擊率是三成', '打擊率是.300']]) assert.equal(arabic(a), b);
+  for (const t of ['逐一介紹，十分精彩，千萬別錯過', '九局下半', '三成的球迷', '五六個人', '十全十美']) assert.equal(arabic(t), t);
 });

@@ -42,7 +42,8 @@ p { margin: 0; } a { color: var(--lamp); }
 .side { grid-area: side; border-right: 1px solid var(--rule); background: var(--board); display: flex; flex-direction: column; min-height: 0; }
 .edit { grid-area: edit; border-left: 1px solid var(--rule); background: var(--board); overflow: auto; padding: 16px; min-height: 0; }
 .tabs { display: flex; border-bottom: 1px solid var(--rule); background: var(--deep); }
-.tabs button { flex: 1; padding: 11px 4px 9px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--dim); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: 1 0 auto; padding: 11px 6px 9px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--dim); font-weight: 700; font-size: 14px; white-space: nowrap; }
 .tabs button:hover { color: var(--chalk); }
 .tabs button[aria-selected=true] { color: var(--chalk); border-bottom-color: var(--lamp); background: var(--board); }
 .tabs .only-m { display: none; }
@@ -60,7 +61,7 @@ label.f textarea, textarea.in { min-height: 76px; resize: vertical; line-height:
 textarea.big { min-height: 168px; }
 .in::placeholder, textarea::placeholder { color: #7d9888; }
 label.c { display: flex; gap: 8px; align-items: center; font-size: 14px; }
-input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--lamp); flex: none; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-color: var(--lamp); flex: none; }
 input[type=range] { width: 100%; accent-color: var(--lamp); }
 input[type=color] { width: 44px; height: 34px; padding: 2px; background: var(--slot); border: 1px solid var(--rule); border-radius: var(--r); }
 .hint { font-size: 13px; color: var(--dim); }
@@ -82,10 +83,20 @@ input[type=color] { width: 44px; height: 34px; padding: 2px; background: var(--s
 .time { font: 700 17px/1 var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time small { color: var(--dim); font-size: 15px; }
 
+/* 旁白波形與換場切點 */
+.wave { margin-top: 8px; display: grid; gap: 4px; }
+.wavebox { position: relative; overflow: hidden; border-radius: var(--r); }
+.wavebox canvas { display: block; width: 100%; touch-action: none; }
+.pin { position: absolute; inset: 0 auto 0 -1px; width: 2px; background: var(--plate); pointer-events: none; }
+.tune, .cut { display: flex; align-items: center; gap: 8px; } .tune .opt { flex: 1; min-width: 0; } .tune .btn { flex: none; }
+.cue { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 8px; align-items: start; } .cue .btn { padding: 3px 2px; } .cue textarea.in { min-height: 60px; font-size: 14px; }
+.cue-read { display: grid; gap: 10px; font-size: 19px; line-height: 1.6; max-height: 42vh; overflow: auto; }
+details > .stack, details > .list { margin-top: 10px; }
+
 /* 逐局比分表 = 場景時間軸 */
 .line { grid-area: line; border-top: 1px solid var(--rule); background: var(--deep); padding: 10px 16px 14px; min-width: 0; }
 .score { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 6px; }
-.inn { flex: 1 0 84px; max-width: 132px; background: var(--slot); border: 0; padding: 0; display: grid; grid-template-rows: 24px 1fr 30px; border-radius: var(--r); overflow: hidden; color: var(--chalk); text-align: center; position: relative; }
+.inn { flex: 1 0 76px; max-width: 132px; background: var(--slot); border: 0; padding: 0; display: grid; grid-template-rows: 24px 1fr 30px; border-radius: var(--r); overflow: hidden; color: var(--chalk); text-align: center; position: relative; }
 .inn b { font: 700 15px/24px var(--num); color: var(--dim); background: var(--board); }
 .inn span { padding: 7px 7px 5px; font-size: 13px; line-height: 1.35; min-height: 48px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .inn em { font: 800 19px/30px var(--num); font-style: normal; background: var(--raise); }
@@ -97,7 +108,7 @@ input[type=color] { width: 44px; height: 34px; padding: 2px; background: var(--s
 .inn.drop { box-shadow: -4px 0 0 var(--lamp); }
 .inn i { position: absolute; top: 7px; right: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
 .inn.total { flex: 0 0 74px; background: var(--deep); position: sticky; right: 0; } .inn.total span { display: none; } .inn.total { grid-template-rows: 24px 1fr; } .inn.total em { font-size: 27px; background: none; align-self: center; }
-.inn.add { flex: 0 0 68px; background: none; border: 1px dashed var(--rule); display: grid; place-items: center; grid-template-rows: 1fr; color: var(--dim); font-weight: 700; font-size: 14px; }
+.inn.add { flex: 0 0 68px; position: sticky; right: 77px; z-index: 1; background: var(--deep); border: 1px dashed var(--rule); display: grid; place-items: center; grid-template-rows: 1fr; color: var(--dim); font-weight: 700; font-size: 14px; }
 .inn.add:hover { color: var(--chalk); border-color: var(--dim); }
 
 .lib { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -150,3 +161,7 @@ dialog video { width: 100%; max-height: 52dvh; background: #000; display: block;
   .in, label.f input:not([type=checkbox]), label.f select, label.f textarea { font-size: 16px !important; }
 }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: drop .25s ease-out; } @keyframes drop { from { transform: translateY(14px); opacity: 0; } } }
+/* 提示訊息不可擋住底下的波形與按鈕 */
+#toasts { pointer-events: none; } #toasts button { pointer-events: auto; }
+@media (min-width: 1100px) { #toasts { bottom: auto; top: 116px; } }
+@media (max-width: 1099px) { .inn.add { position: static; } }

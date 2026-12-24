@@ -14,7 +14,7 @@ export class Env {
   constructor() { this.media = new Map(); this.photos = new Map(); this.failed = new Set(); }
   async sync(project) {
     const jobs = [];
-    for (const m of project.media || []) if (!this.media.has(m.id) && !this.failed.has(m.id)) jobs.push((m.kind === 'lottie' ? openLottie(m.data) : loadImage(m.data).then((img) => ({ kind: 'image', img }))).then((r) => this.media.set(m.id, r)).catch(() => this.failed.add(m.id)));
+    for (const m of project.media || []) if (m.kind !== 'audio' && !this.media.has(m.id) && !this.failed.has(m.id)) jobs.push((m.kind === 'lottie' ? openLottie(m.data) : loadImage(m.data).then((img) => ({ kind: 'image', img }))).then((r) => this.media.set(m.id, r)).catch(() => this.failed.add(m.id)));
     const photos = new Set(project.scenes.flatMap((s) => [s.player, ...(s.players || [])]).map((p) => p?.photo).filter(Boolean));
     for (const p of photos) if (!this.photos.has(p) && !this.failed.has(p)) jobs.push(loadImage(p).then((i) => this.photos.set(p, i)).catch(() => this.failed.add(p)));
     await Promise.all(jobs); return jobs.length > 0;

@@ -1,32 +1,26 @@
 // 文字生片：貼文字 → 分鏡 → 場景 → 樣本影片
 import { h, put } from '../util.js';
-import { field, select, btn, check } from './parts.js';
-import { PROVIDERS, listModels, ask } from '../ai/providers.js';
-import { buildPrompt, promptForChat, parseStoryboard, buildScenes, offlinePlan } from '../ai/storyboard.js';
+import { field, select, btn } from './parts.js';
+import { aiSettings, saveAi as saveCfg, aiConfig, aiFields, applyPlan } from './ai.js';
+import { PROVIDERS, ask } from '../ai/providers.js';
+import { buildPrompt, promptForChat, parseStoryboard, offlinePlan } from '../ai/storyboard.js';
 import { THEMES } from '../render/theme.js';
 import { TEAMS } from '../data/teams.js';
 import { sampleDialog } from './dialogs.js';
 
-const KEY = 'mlb-studio-ai', EXAMPLE = '賈吉和大谷的打擊對決！\n賈吉打擊率 .331、53 轟、114 打點。\n大谷翔平打擊率 .282、55 轟、102 打點。\n大谷那發 450 英尺的全壘打，讓全場都站了起來。\n你覺得誰才是 MVP？';
-function loadCfg() { let c = {}; try { c = JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || '{}'); } catch { /* 用預設 */ } return { provider: 'builtin', keys: {}, models: {}, bases: {}, remember: false, length: 30, ...c }; }
-function saveCfg(c) { try { sessionStorage.setItem(KEY, JSON.stringify(c)); if (c.remember) localStorage.setItem(KEY, JSON.stringify(c)); else localStorage.removeItem(KEY); } catch { /* 無痕模式 */ } }
-
+const EXAMPLE = '賈吉和大谷的打擊對決！\n賈吉打擊率 .331、53 轟、114 打點。\n大谷翔平打擊率 .282、55 轟、102 打點。\n大谷那發 450 英尺的全壘打，讓全場都站了起來。\n你覺得誰才是 MVP？';
 export function textPane(app) {
-  const c = (app.mem.ai ||= loadCfg()), mem = (app.mem.text ||= { text: '', reply: '' }), root = h('div', { class: 'stack' }), P = PROVIDERS[c.provider] || PROVIDERS.builtin;
+  const c = aiSettings(app), mem = (app.mem.text ||= { text: '', reply: '' }), root = h('div', { class: 'stack' }), P = PROVIDERS[c.provider] || PROVIDERS.builtin;
   const redraw = () => root.replaceWith(textPane(app)), msg = h('div', { 'aria-live': 'polite' }), say = (t, cls = 'hint') => msg.replaceChildren(t ? h('p', { class: cls }, t) : '');
-  const cfg = () => ({ provider: c.provider, key: (c.keys[c.provider] || '').trim(), model: (c.models[c.provider] ?? P.model ?? '').trim(), base: c.bases[c.provider] || P.base }), opts = () => ({ db: app.db, ratio: app.project.ratio, theme: app.project.theme, length: c.length, season: app.season });
+  const cfg = () => aiConfig(c), opts = () => ({ db: app.db, ratio: app.project.ratio, theme: app.project.theme, length: c.length, season: app.season });
   const lookBox = h('div', {}, look(app));
-  const apply = (plan, keepLook) => {
-    const scenes = buildScenes(plan, { db: app.db, text: mem.text, season: app.season }), bad = scenes.reduce((a, s) => a + s.flags.length, 0);
-    app.change((p) => { p.title = String(plan.title || '未命名影片').replace(/\*/g, ''); p.scenes = scenes; if (!keepLook && THEMES[plan.theme] && plan.theme !== 'team') p.theme = plan.theme; if (/虛構/.test(p.credit)) p.credit = ''; if (p.handle === '@你的頻道') p.handle = ''; if (!app.db.empty && plan.scenes.some((s) => /^db_/.test(s.data_from))) app.cite(p); }); app.select(0); lookBox.replaceChildren(look(app));
-    app.toast(`已產生 ${scenes.length} 個場景${bad ? `，有 ${bad} 處要確認（紅燈的場景）` : ''}`); return scenes;
-  };
+  const apply = (plan) => { const scenes = applyPlan(app, plan, mem.text); lookBox.replaceChildren(look(app)); return scenes; };
   let ctl = null;
   const run = async (video) => {
     if (!mem.text.trim()) { say('請先在上面輸入文字，或按「填入範例」。', 'err'); return; }
     try {
-      if (c.provider === 'builtin') apply(offlinePlan(mem.text, opts()), true);
-      else { ctl = new AbortController(); go.forEach((b) => { b.disabled = true; }); stop.hidden = false; const t0 = Date.now(), tick = setInterval(() => say(`AI 正在編排分鏡…（${Math.round((Date.now() - t0) / 1000)} 秒）`), 500); try { apply(parseStoryboard(await ask(cfg(), buildPrompt(mem.text, opts()), ctl.signal)), true); } finally { clearInterval(tick); } }
+      if (c.provider === 'builtin') apply(offlinePlan(mem.text, opts()));
+      else { ctl = new AbortController(); go.forEach((b) => { b.disabled = true; }); stop.hidden = false; const t0 = Date.now(), tick = setInterval(() => say(`AI 正在編排分鏡…（${Math.round((Date.now() - t0) / 1000)} 秒）`), 500); try { apply(parseStoryboard(await ask(cfg(), buildPrompt(mem.text, opts()), ctl.signal))); } finally { clearInterval(tick); } }
       say(''); if (video) sampleDialog(app);
     } catch (e) { say(e.name === 'AbortError' ? '已取消。' : e.message, e.name === 'AbortError' ? 'hint' : 'err'); } finally { go.forEach((b) => { b.disabled = false; }); stop.hidden = true; ctl = null; }
   };
@@ -34,14 +28,12 @@ export function textPane(app) {
 
   const ai = [];
   if (P.note) ai.push(h('p', { class: 'hint' }, P.note));
-  if (P.key) ai.push(field('API 金鑰', h('input', { type: 'password', autocomplete: 'off', placeholder: P.keyHint, value: c.keys[c.provider] || '', oninput: (e) => { c.keys[c.provider] = e.target.value; saveCfg(c); } })), h('div', { class: 'row' }, check('記住在這台裝置', c.remember, (v) => { c.remember = v; saveCfg(c); }), h('a', { href: P.keyUrl, target: '_blank', rel: 'noopener', class: 'hint' }, '取得金鑰')), h('p', { class: 'hint' }, '金鑰只存在你的瀏覽器，直接傳給所選的 AI 服務。不要在公用電腦勾選記住。'));
-  if (P.base) ai.push(field('服務網址', h('input', { value: c.bases[c.provider] || P.base, oninput: (e) => { c.bases[c.provider] = e.target.value; saveCfg(c); } })));
-  if (P.key || P.base) { const dl = h('datalist', { id: 'models' }, (app.mem.models?.[c.provider] || []).map((m) => h('option', { value: m }))); ai.push(field('模型', h('input', { 'list': 'models', placeholder: '先讀取可用模型，或直接輸入名稱', value: c.models[c.provider] ?? P.model ?? '', oninput: (e) => { c.models[c.provider] = e.target.value; saveCfg(c); } })), dl, btn('讀取可用模型', async (e) => { e.target.disabled = true; try { const l = await listModels(cfg()); (app.mem.models ||= {})[c.provider] = l; if (!cfg().model && l[0]) c.models[c.provider] = l[0]; saveCfg(c); redraw(); app.toast(`找到 ${l.length} 個模型，點模型欄位可以選擇`); } catch (er) { say(er.message, 'err'); } finally { e.target.disabled = false; } }, 'small')); }
+  ai.push(...aiFields(app, c.provider, { redraw, say }));
 
   const actions = c.provider !== 'copy' ? [msg, ...go, stop] : [
     h('p', {}, '1. 複製指令，貼到你平常用的聊天 AI。'), btn('複製指令', async () => { if (!mem.text.trim()) return say('請先輸入文字。', 'err'); const t = promptForChat(buildPrompt(mem.text, opts())); try { await navigator.clipboard.writeText(t); app.toast('已複製，貼到聊天 AI 送出即可'); } catch { say('瀏覽器不允許複製，請手動選取下方內容。', 'err'); msg.append(h('textarea', { class: 'in', readonly: true }, t)); } }, 'wide'),
     h('p', {}, '2. 把 AI 的完整回覆貼回這裡。'), h('textarea', { class: 'in', placeholder: '{ "title": … }', value: mem.reply, oninput: (e) => { mem.reply = e.target.value; } }), msg,
-    btn('套用分鏡並輸出樣本影片', () => { try { apply(parseStoryboard(mem.reply), true); say(''); sampleDialog(app); } catch (e) { say(e.message, 'err'); } }, 'main wide')];
+    btn('套用分鏡並輸出樣本影片', () => { try { apply(parseStoryboard(mem.reply)); say(''); sampleDialog(app); } catch (e) { say(e.message, 'err'); } }, 'main wide')];
 
   put(root, 
     h('div', { class: 'row' }, h('h2', { class: 'fill' }, '把文字變成影片'), btn('填入範例', () => { mem.text = EXAMPLE; redraw(); }, 'small bare')),
