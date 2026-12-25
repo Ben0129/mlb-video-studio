@@ -40,7 +40,7 @@ app.load = (p) => { app.project = { ...blankProject(), music: null, ...p, media:
 app.saveDb = () => kv.set('db', app.db.local);
 app.scene = () => app.project.scenes[app.sel];
 /** 用到資料庫的數據時，自動標示來源（使用者已填寫就不動） */
-app.cite = (p) => { if (!p.credit && SOURCE_LABEL) p.credit = `資料來源：${SOURCE_LABEL}`; };
+app.cite = (p) => { if (!SOURCE_LABEL) return; if (!p.credit) p.credit = `資料來源：${SOURCE_LABEL}`; else if (/皆為虛構/.test(p.credit)) p.credit = `資料來源：${SOURCE_LABEL}（示範場景為虛構數據）`; };
 app.addScene = (s, note = true, fromDb = false) => { app.change((p) => { p.scenes.splice(Math.min(app.sel + 1, p.scenes.length), 0, s); if (fromDb) app.cite(p); }); app.select(Math.min(app.sel + 1, app.project.scenes.length - 1)); if (note) app.toast(`已加入第 ${app.sel + 1} 個場景`); };
 app.addOverlay = (id) => {
   const a = asset(id), s = app.scene(); if (!s) return; if (a?.back) { app.change(() => { s.bg = id; }); app.toast(`場景 ${app.sel + 1} 的背景已換成「${a.name}」`); return; }

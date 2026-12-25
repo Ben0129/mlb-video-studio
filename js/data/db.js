@@ -39,13 +39,20 @@ export class Database {
     }
     this.rows = [...this.stats.values()];
     this.byName = new Map();
-    for (const p of this.players.values()) for (const n of [p.name_zh, p.name_en, ...(p.aliases || [])]) if (n && !this.byName.has(n)) this.byName.set(n, p);
+    this.same = new Map(); // 同名的不同球員（例如兩位 Max Muncy），搜尋時要讓使用者選
+    for (const p of this.players.values()) for (const n of new Set([p.name_zh, p.name_en, ...(p.aliases || [])])) if (n) {
+      if (!this.byName.has(n)) this.byName.set(n, p);
+      this.same.set(n, [...(this.same.get(n) || []), p]);
+    }
     this.byKey = new Map(this.rows.map((r) => [`${r.player_id}|${r.season}|${r.group}`, r]));
     this.memo = new Map();
     this.list = null;
   }
   get empty() { return this.players.size === 0; }
   get seasons() { return [...new Set(this.rows.map((r) => r.season))].sort((a, b) => b - a); }
+
+  /** 有全聯盟資料、可以排名次的球季。partial 的球季只有部分球員，排出來會誤導 */
+  get rankSeasons() { return [...new Set(this.rows.filter((r) => !r.partial).map((r) => r.season))].sort((a, b) => b - a); }
 
   /** 可比對的名單：資料庫球員優先，再加上內建的中英對照名單 */
   roster() {
@@ -66,7 +73,7 @@ export class Database {
   }
   match(raw) {
     const direct = this.byName.get(raw);
-    if (direct) return { player: this.view(direct), sure: true, options: [this.view(direct)] };
+    if (direct) { const all = this.same.get(raw).map((p) => this.view(p)); return { player: all[0], sure: all.length === 1, options: all }; }
     const r = matchPlayer(raw, this.roster());
     const conv = (x) => (x.player ? this.view(x.player) : { id: null, name_en: x.fullName, name_zh: zhName(x.fullName) });
     const options = [], ids = new Set();
@@ -75,7 +82,8 @@ export class Database {
     const sure = r.sure || (options.length === 1 && !!r.best);
     return { player: r.best ? conv(r.best) : null, sure, options };
   }
-  view(p) { return { ...p, name_zh: p.name_zh || zhName(p.name_en || '') }; }
+  /** 補上內建譯名；有同名的人時不補，免得兩個人都變成同一個中文名 */
+  view(p) { return { ...p, name_zh: p.name_zh || (this.same.get(p.name_en)?.length > 1 ? '' : zhName(p.name_en || '')) }; }
   search(q, limit = 8) {
     if (!String(q).trim()) return [...this.players.values()].slice(0, limit).map((p) => this.view(p));
     return this.resolve(q).options.slice(0, limit);
@@ -89,11 +97,13 @@ export class Database {
     return this.rows.filter((r) => r.player_id === String(id) && r.group === group).sort((a, b) => a.season - b.season);
   }
   groups(id) { return [...new Set(this.rows.filter((r) => r.player_id === String(id)).map((r) => r.group))]; }
+  /** 排行。率值與「越低越好」的數據只排達規定打席／局數的球員（沒有 qualified 標記的匯入資料照排） */
   leaders(key, season, limit = 10) {
     const m = metric(key);
     if (!m) return [];
+    const strict = m.low || ['avg', 'pct', 'd2'].includes(m.fmt);
     return this.rows
-      .filter((r) => r.season === Number(season) && (m.group === 'both' || r.group === m.group))
+      .filter((r) => r.season === Number(season) && (m.group === 'both' || r.group === m.group) && !r.partial && !(strict && r.qualified === 0))
       .map((r) => ({ row: r, player: this.view(this.players.get(r.player_id) || { id: r.player_id, name_en: r.player_id }), value: readStat(r, key) }))
       .filter((x) => x.value != null)
       .sort((a, b) => (m.low ? a.value - b.value : b.value - a.value))

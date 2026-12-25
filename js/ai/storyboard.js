@@ -35,6 +35,7 @@ export function buildPrompt(text, { db, ratio, theme, length = 30, season }) {
 - 使用者文字裡的數據 → data_from 用 "text"，逐筆抄進 facts。打擊率寫成 0.331、百分比 28.5% 寫成 28.5。
 - 使用者沒給數字 → 用 db_season（單季）、db_years（逐年）、db_leaders（排行榜）讓程式去查，facts 留空，標題與字幕也不要寫出數字。
 - 資料庫目前有的球季：${db.seasons.join('、') || '無（資料庫是空的，請不要使用 db_*）'}${names ? `；球員：${names}` : ''}
+- db_leaders 只能用這些球季：${db.rankSeasons.join('、') || '無'}
 
 # 場景 type
 - title 開場標題（title 不超過 14 字，用 *星號* 圈出一個重點詞）
@@ -138,6 +139,7 @@ export function extractFacts(line, last = '', people = []) {
 export function offlinePlan(text, { db, ratio, theme, season }) {
   const sent = String(text).split(/(?<=[。！？!?])|\n+/).map((s) => s.trim()).filter(Boolean); if (!sent.length) throw new Error('請先輸入要做成影片的文字。');
   const people = [...db.players.values()], base = { dur: 4, trans: 'slide', title: '', sub: '', body: '', caption: '', bg: NONE, asset: NONE, asset_text: '', asset_value: '', players: [], metrics: [], season: Number(text.match(/\b(19|20)\d\d(?=\s*(年|球季|賽季|season))/)?.[0]) || season, data_from: NONE, chart: NONE, highlight: '', facts: [], shapes: [], overlays: [] };
+  const zn = (n) => db.byName.get(n)?.name_zh || zhName(n) || n; // 譯名以資料庫為準
   const mk = (o) => ({ ...base, ...o }), strip = (s) => s.replace(/[。！!]+$/, ''), read = (s) => clamp(1.6 + s.length / 5.5, 3.5, 9), scenes = [], men = mentionsIn(text, people), used = new Set();
   const cue = (s) => CUES.find(([re, id]) => re.test(s) && !used.has(id))?.[1], cueOf = (m) => CUES.slice(0, 3).find(([re]) => re.test(m))?.[1] || NONE;
   const first = strip(sent[0]), hook = first.length <= 26 ? first : first.split(/[，,、；]/)[0].slice(0, 26), c0 = cue(text); scenes.push(mk({ type: 'title', title: hook, dur: 3.5, trans: 'cut', asset: 'ball-spin', bg: 'dust', caption: first.length > 26 ? sent[0] : '' }));
@@ -147,10 +149,10 @@ export function offlinePlan(text, { db, ratio, theme, season }) {
   sent.forEach((s, i) => {
     if (i === 0 && first.length <= 26 && !by[i].length) return; const f = by[i].filter((x) => !done.has(x)), who = mentionsIn(s, people);
     const group = shared.find(([, m]) => m.size >= 3 && [...m.values()].some((x) => f.includes(x))), pair = !group && names.length === 2 && shared.length && f.some((x) => shared.some(([k]) => k === x.metric));
-    if (group) { const v = [...group[1].values()]; v.forEach((x) => done.add(x)); scenes.push(mk({ type: 'chart', chart: 'barh', title: `${group[0]}比較`, facts: v.map((x) => ({ ...x, name: zhName(x.name) || x.name })), data_from: 'text', dur: 6, caption: s, trans: 'panels' })); return; }
+    if (group) { const v = [...group[1].values()]; v.forEach((x) => done.add(x)); scenes.push(mk({ type: 'chart', chart: 'barh', title: `${group[0]}比較`, facts: v.map((x) => ({ ...x, name: zn(x.name) })), data_from: 'text', dur: 6, caption: s, trans: 'panels' })); return; }
     if (pair) { const v = shared.flatMap(([, m]) => [...m.values()]); v.forEach((x) => done.add(x)); scenes.push(mk({ type: 'compare', players: names, facts: v, data_from: 'text', dur: 6, caption: s, trans: 'panels' })); return; }
     if (f.length >= 3) { f.forEach((x) => done.add(x)); scenes.push(mk({ type: 'player', players: [f[0].name || who[0] || ''], facts: f, data_from: 'text', dur: 5.5, caption: s, trans: 'slide' })); return; }
-    if (f.length) { const x = f[0]; f.forEach((y) => done.add(y)); scenes.push(mk({ type: 'stat', title: [zhName(x.name) || x.name, x.metric].filter(Boolean).join(' '), facts: [x], data_from: 'text', body: f[1] ? `${f[1].metric} ${format(f[1].value, findMetric(f[1].metric)?.fmt)}` : '', asset: cueOf(x.metric), dur: 4.5, caption: s })); return; }
+    if (f.length) { const x = f[0]; f.forEach((y) => done.add(y)); scenes.push(mk({ type: 'stat', title: [zn(x.name), x.metric].filter(Boolean).join(' '), facts: [x], data_from: 'text', body: f[1] ? `${f[1].metric} ${format(f[1].value, findMetric(f[1].metric)?.fmt)}` : '', asset: cueOf(x.metric), dur: 4.5, caption: s })); return; }
     if (by[i].length) return;
     const a = cue(s); if (a) used.add(a);
     if (a) { const z = arabic(s), d = z.match(/(\d{3})\s*(?:英尺|呎|ft)/i), sp = z.match(/(\d{2,3}(?:\.\d)?)\s*(?:英里|mph|哩)/i), sc = z.match(/(\d+)\s*[比:：]\s*(\d+)/); if (a === 'flip-board' && !sc || a === 'radar-gun' && !sp) { scenes.push(mk({ type: 'text', body: strip(s), dur: read(s) })); return; } scenes.push(mk({ type: 'motion', asset: a, asset_value: a === 'homerun-arc' ? d?.[1] || '' : sp?.[1] || '', asset_text: sc ? `${sc[1]}:${sc[2]}` : '', title: strip(s).length <= 18 ? strip(s) : '', caption: strip(s).length > 18 ? s : '', dur: read(s), trans: 'ball' })); return; }

@@ -16,6 +16,10 @@
 <div id="app"><p class="boot">載入中…</p></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <noscript>這個網站需要開啟 JavaScript 才能使用。</noscript>
+<script>
+// 任何一個程式檔下載失敗時，整個網站都不會啟動，要告訴使用者怎麼辦
+addEventListener('error', (e) => { if (e.target.tagName === 'SCRIPT') { const p = document.querySelector('.boot'); if (p) p.textContent = '網站有檔案沒有載入成功，請重新整理頁面。'; } }, true);
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

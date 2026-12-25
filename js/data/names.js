@@ -58,7 +58,10 @@ export function mentionsIn(text, people = []) {
   // 中英夾雜時英文前後常沒有空格（「大谷跟Judge」），先補上才能逐字比對
   const flat = ` ${key(low.replace(/[a-zà-ÿ.'’-]+(?: [a-zà-ÿ.'’-]+)*/g, ' $& '))} `;
   const add = (en, i) => { if (i >= 0 && (!found.has(en) || found.get(en) > i)) found.set(en, i); };
-  for (const [zh, en] of [...zhToEn].sort((a, b) => b[0].length - a[0].length)) add(en, low.indexOf(zh));
+  // 中文名由長到短比對，比對過的字先遮住：「伍德拉夫」不能再算成「伍德」。同名時以資料庫的球員優先
+  const cn = [...people.flatMap((p) => [p.name_zh, p.name_en, ...(p.aliases || [])].filter((n) => n?.length > 1 && /[\u4e00-\u9fff]/.test(n)).map((n) => [n.toLowerCase(), p.name_en || p.name_zh])), ...zhToEn];
+  let left = low;
+  for (const [zh, en] of cn.sort((a, b) => b[0].length - a[0].length)) { const i = left.indexOf(zh); if (i >= 0) { add(en, i); left = left.replaceAll(zh, '\0'.repeat(zh.length)); } }
   for (const en of KNOWN) {
     const k = key(en), last = k.split(' ').pop();
     if (flat.includes(` ${k} `)) add(en, low.indexOf(last));
@@ -68,8 +71,7 @@ export function mentionsIn(text, people = []) {
     const id = p.name_en || p.name_zh;
     for (const n of [p.name_zh, p.name_en, ...(p.aliases || [])]) {
       if (!n || n.length < 2) continue;
-      if (/[\u4e00-\u9fff]/.test(n)) add(id, low.indexOf(n.toLowerCase()));
-      else if (flat.includes(` ${key(n)} `)) add(id, low.indexOf(key(n).split(' ').pop()));
+      if (!/[\u4e00-\u9fff]/.test(n) && flat.includes(` ${key(n)} `)) add(id, low.indexOf(key(n).split(' ').pop()));
     }
   }
   // 「山本由伸」會同時命中「山本」，同一人自然合併；不同人依位置排序

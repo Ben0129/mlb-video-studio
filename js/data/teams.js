@@ -3,7 +3,7 @@ const T = [
   [108, 'LAA', '天使', 'Angels', '#BA0021', '#003263'], [109, 'AZ', '響尾蛇', 'Diamondbacks', '#A71930', '#E3D4AD'],
   [110, 'BAL', '金鶯', 'Orioles', '#DF4601', '#000000'], [111, 'BOS', '紅襪', 'Red Sox', '#BD3039', '#0C2340'],
   [112, 'CHC', '小熊', 'Cubs', '#0E3386', '#CC3433'], [113, 'CIN', '紅人', 'Reds', '#C6011F', '#000000'],
-  [114, 'CLE', '守護者', 'Guardians', '#00385D', '#E50022'], [115, 'COL', '落磯', 'Rockies', '#333366', '#C4CED4'],
+  [114, 'CLE', '守護者', 'Guardians', '#00385D', '#E50022'], [115, 'COL', '洛磯', 'Rockies', '#333366', '#C4CED4'],
   [116, 'DET', '老虎', 'Tigers', '#0C2340', '#FA4616'], [117, 'HOU', '太空人', 'Astros', '#002D62', '#EB6E1F'],
   [118, 'KC', '皇家', 'Royals', '#004687', '#BD9B60'], [119, 'LAD', '道奇', 'Dodgers', '#005A9C', '#EF3E42'],
   [120, 'WSH', '國民', 'Nationals', '#AB0003', '#14225A'], [121, 'NYM', '大都會', 'Mets', '#002D72', '#FF5910'],
@@ -19,9 +19,12 @@ const T = [
 export const TEAMS = T.map(([id, abbr, zh, en, color, color2]) => ({ id, abbr, zh, en, color, color2 }));
 const byId = new Map(TEAMS.map((t) => [t.id, t]));
 export const teamById = (id) => byId.get(Number(id)) || null;
+// 其他常見寫法
+const OTHER = { ari: 109, 落磯: 115 };
 export function findTeam(q) {
   const s = String(q || '').trim().toLowerCase();
   if (!s) return null;
+  if (OTHER[s]) return byId.get(OTHER[s]);
   return TEAMS.find((t) => t.abbr.toLowerCase() === s || t.zh === q.trim() || t.en.toLowerCase() === s)
     || TEAMS.find((t) => s.endsWith(t.en.toLowerCase())) || null;
 }

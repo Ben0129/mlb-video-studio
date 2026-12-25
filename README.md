@@ -36,7 +36,7 @@ python3 -m http.server 8080
 
 ## 資料庫
 
-資料庫一開始是空的。可以先在網站裡匯入 Excel，之後要接自己的資料庫，只需要改 [`js/data/source.js`](js/data/source.js) 一個檔案。欄位說明與自建 API、Google 試算表、Supabase 的範例都在 [docs/database.md](docs/database.md)。
+球員成績來自[台灣大聯盟資訊站](https://ben0129.github.io/tw-mlb/)，每天更新一次，涵蓋最近兩季所有大聯盟球員。也可以在網站裡匯入 Excel 補充；要換成別的資料庫，只需要改 [`js/data/source.js`](js/data/source.js) 一個檔案。欄位說明與自建 API、Google 試算表、Supabase 的範例都在 [docs/database.md](docs/database.md)。
 
 打開網站看到的示範影片，人物和數字都是虛構的。
 

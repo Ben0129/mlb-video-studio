@@ -8,7 +8,7 @@ import { METRICS, parseIP, format } from '../js/data/metrics.js';
 import { TEAMS } from '../js/data/teams.js';
 import { table, dbFrom, value } from './helpers.mjs';
 
-test('預設資料庫是空的', () => {
+test('repo 內的補充資料預設是空的', () => {
   for (const f of ['players', 'stats']) assert.deepEqual(JSON.parse(readFileSync(new URL(`../data/${f}.json`, import.meta.url))), []);
   assert.equal(new Database().empty, true);
 });
@@ -100,4 +100,41 @@ test('大量資料校正不會卡住', () => {
   table(csv.replaceAll('球員', '球圓'), db); // 每個名字都要模糊比對
   assert.equal(db.rows.length, 1000);
   assert.ok(performance.now() - t0 < 5000, `${Math.round(performance.now() - t0)} ms`);
+});
+
+// ── 全聯盟資料庫 ──
+const league = () => new Database([
+  { id: '1', name_en: 'Aaron Judge', name_zh: '賈吉', team: 'NYY' }, { id: '2', name_en: 'Paul Skenes', name_zh: '斯基恩斯' }, { id: '3', name_en: 'Brandon Woodruff', name_zh: '伍德拉夫' },
+  { id: '4', name_en: 'Max Muncy', team: 'LAD' }, { id: '5', name_en: 'Max Muncy', team: 'ATH' },
+], [
+  { player_id: '1', season: 2026, group: 'hitting', qualified: 1, avg: 0.3, hr: 40 }, { player_id: '4', season: 2026, group: 'hitting', qualified: 0, avg: 1, hr: 41 },
+  { player_id: '1', season: 2019, group: 'hitting', partial: 1, avg: 0.272, hr: 27 },
+]);
+
+test('率值排行只排達標球員，累計數據全部都排', () => {
+  const db = league();
+  assert.deepEqual(db.leaders('avg', 2026).map((x) => x.player.id), ['1']);
+  assert.deepEqual(db.leaders('hr', 2026).map((x) => x.player.id), ['4', '1']);
+});
+
+test('只有部分球員資料的球季不排名，但查得到逐年成績', () => {
+  const db = league();
+  assert.deepEqual(db.leaders('hr', 2019), []);
+  assert.deepEqual(db.rankSeasons, [2026]);
+  assert.deepEqual(db.years('1', 'hitting').map((r) => r.season), [2019, 2026]);
+});
+
+test('同名的不同球員要讓使用者選', () => {
+  const r = league().resolve('Max Muncy');
+  assert.equal(r.sure, false);
+  assert.deepEqual(r.options.map((p) => p.team), ['LAD', 'ATH']);
+  assert.deepEqual(r.options.map((p) => p.name_zh), ['', ''], '不能都套用內建譯名');
+  assert.equal(league().resolve('孟西').sure, false);
+});
+
+test('較長的名字不會誤認成別人，譯名以資料庫為準', () => {
+  const db = league(), people = [...db.players.values()];
+  assert.deepEqual(mentionsIn('伍德拉夫今天先發', people), ['Brandon Woodruff']);
+  assert.deepEqual(mentionsIn('伍德和伍德拉夫', people), ['James Wood', 'Brandon Woodruff']);
+  assert.equal(db.resolve('Paul Skenes').player.name_zh, '斯基恩斯');
 });
