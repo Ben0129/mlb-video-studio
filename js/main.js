@@ -131,9 +131,18 @@ function shell() {
 }
 app.savePNG = async () => { await app.ready(); const { W, H } = sizeOf(app.project.ratio, 1080), c = h('canvas', { width: W, height: H }); drawFrame(c.getContext('2d'), W, H, app.project, app.t, app.env); c.toBlob((b) => (b ? download(b, `${safeName(app.project.title)}-封面.png`) : app.toast('無法存成圖片')), 'image/png'); };
 
+/** 網址帶 ?player=球員ID 時，直接打開該球員（資訊站球員頁的「用這位球員做影片」）。只選取，不改動目前的影片 */
+function openFromURL() {
+  const url = new URL(location.href), id = url.searchParams.get('player'); if (!id) return;
+  url.searchParams.delete('player'); history.replaceState(null, '', url); // 重新整理時不再跳一次
+  const p = app.db.players.get(id);
+  if (p) { const pick = app.db.view(p); app.mem.pl = { q: pick.name_zh || pick.name_en, pick, vs: null, group: null, sel: null, lead: 'hr' }; } else if (!app.db.error) app.toast('資料庫找不到這位球員，請用搜尋找找看');
+  app.go('players');
+}
+
 (async () => {
   const [saved, local] = await Promise.all([loadProject().catch(() => null), kv.get('db').catch(() => null)]); app.project = saved?.scenes ? saved : demoProject(); app.db = await Database.open(local);
   if (app.db.seasons.length && !app.db.seasons.includes(app.season)) app.season = app.db.seasons[0];
-  shell(); app.load(app.project); if (app.db.error) app.toast(`資料庫讀取失敗：${app.db.error}`); await app.ready(); layout(); requestAnimationFrame(loop); window.__app = app;
+  shell(); app.load(app.project); if (app.db.error) app.toast(`資料庫讀取失敗：${app.db.error}`); openFromURL(); await app.ready(); layout(); requestAnimationFrame(loop); window.__app = app;
 })();
 export { clone };
