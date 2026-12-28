@@ -58,8 +58,10 @@ app.season_ = (y) => { app.season = Number(y); };
 // ── 預覽 ──────────────────────────────────────────────
 app.seek = (t) => { app.t = clamp(t, 0, Math.max(0, duration(app.project) - 0.001)); app.dirty = true; if (app.playing) sound(true); };
 app.select = (i, move = true) => { app.sel = i; const q = timeline(app.project)[i]; if (q && move) app.seek(q.start + Math.min(q.scene.dur * 0.62, Math.max(2.4, q.scene.dur - 0.6))); drawLine(); drawEdit(); $.score.children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
+/** 只播一小段（試看轉場）。停在指定場景，右側欄位不會跳走 */
+app.peek = (a, b, i) => { app.play(false); app.seek(a); app.until = { t: b, i }; app.play(true); };
 app.play = (on = !app.playing) => {
-  app.playing = on; if (on && app.t >= duration(app.project) - 0.05) app.t = 0; $.play.textContent = on ? '❚❚' : '▶'; $.play.setAttribute('aria-label', on ? '暫停' : '播放');
+  app.playing = on; if (!on) app.until = null; if (on && app.t >= duration(app.project) - 0.05) app.t = 0; $.play.textContent = on ? '❚❚' : '▶'; $.play.setAttribute('aria-label', on ? '暫停' : '播放');
   if (on) { app.preview?.(); app.player.unlock(); sound(true); } else { app.waiting = false; app.player.stop(); }
 };
 /** 播放目前專案的聲音。混音沒變就不打斷；等聲音準備好，畫面才開始走 */
@@ -78,7 +80,7 @@ function layout() {
 let prev = 0;
 function loop(now) {
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now; const total = duration(app.project);
-  if (app.playing && !app.waiting) { app.t = app.player.live ? app.player.time : app.t + dt; if (app.t >= total) { app.t = total - 0.001; app.play(false); } app.dirty = true; const i = timeline(app.project).findIndex((q) => app.t < q.end); if (i >= 0 && i !== app.sel) { app.sel = i; drawLine(); drawEdit(); } }
+  if (app.playing && !app.waiting) { app.t = app.player.live ? app.player.time : app.t + dt; if (app.t >= total) { app.t = total - 0.001; app.play(false); } app.dirty = true; const i = app.until ? app.until.i : timeline(app.project).findIndex((q) => app.t < q.end); if (app.until && app.t >= app.until.t) app.play(false); if (i >= 0 && i !== app.sel) { app.sel = i; drawLine(); drawEdit(); } }
   if (app.dirty && !app.busy) { app.dirty = false; drawFrame($.canvas.getContext('2d'), $.canvas.width, $.canvas.height, app.project, app.t, app.env); $.seek.max = total; $.seek.value = app.t; $.wave.head(); $.time.replaceChildren(app.t.toFixed(1), h('small', {}, ` / ${total.toFixed(1)} 秒`)); }
   requestAnimationFrame(loop);
 }

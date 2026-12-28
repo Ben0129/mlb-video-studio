@@ -5,6 +5,7 @@ import { seg, ease, lerp, clamp, rng, alpha, mix } from '../util.js';
 import { format } from '../data/metrics.js';
 import { findTeam } from '../data/teams.js';
 import { resolveTheme } from './theme.js';
+import { MIXES, drawMix, mixAt } from './transitions.js';
 import { asset, defaultsOf } from './assets.js';
 import { drawChart } from './charts.js';
 import { ball, text, fit, wrap, measure, rr, jersey, sprite, font } from './draw.js';
@@ -19,7 +20,7 @@ export function sizeOf(ratio, short = 1080) {
   return { W: even(r.w * k), H: even(r.h * k) };
 }
 export const SCENES = { title: '標題', player: '球員卡', compare: '雙人對決', stat: '關鍵數字', chart: '圖表', motion: '動畫', text: '重點文字', sketch: '示意圖', outro: '片尾' };
-export const TRANSITIONS = { cut: '直接切換', slide: '推移', dip: '淡出淡入', panels: '計分板翻牌', ball: '棒球滾過', chalk: '粉筆斜刷' };
+export const TRANSITIONS = { cut: '直接切換', slide: '推移', dip: '淡出淡入', panels: '計分板翻牌', ball: '棒球滾過', chalk: '粉筆斜刷', ...Object.fromEntries(Object.entries(MIXES).map(([k, m]) => [k, m.name])) };
 const TD = 0.7;
 
 export function timeline(project) { let t = 0; return project.scenes.map((s, i) => { const r = { scene: s, i, start: t, end: t + s.dur }; t = r.end; return r; }); }
@@ -228,12 +229,16 @@ export function drawFrame(ctx, W, H, project, t, env = {}) {
   const tl = timeline(project); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
   if (!tl.length) { const c = resolveTheme(project.theme, project.team), f = frameOf(W, H); backdrop(ctx, f, c, 0); text(ctx, '還沒有場景', W / 2, H / 2, 64 * f.u, { color: c.sub, align: 'center' }); return; }
   t = clamp(t, 0, duration(project) - 1e-4); const cur = tl.find((q) => t < q.end) || tl.at(-1), lt = t - cur.start, next = tl[cur.i + 1], kind = cur.scene.trans || 'cut', nk = next?.scene.trans || 'cut', half = TD / 2, f = frameOf(W, H);
+  const mx = mixAt(tl, cur.i, t);
+  if (mx) {
+    drawMix(ctx, W, H, mx, t, resolveTheme(project.theme, project.team), (x, s, st) => drawScene(x, W, H, project, s, st, env)); return;
+  }
   if (cur.i && kind === 'slide' && lt < TD * 0.8) {
     const k = ease.inOut(lt / (TD * 0.8)), pv = tl[cur.i - 1]; for (const [s, st, dx] of [[pv.scene, pv.scene.dur - 1e-3, -W * k], [cur.scene, lt, W * (1 - k)]]) { ctx.save(); ctx.beginPath(); ctx.rect(dx, 0, W, H); ctx.clip(); ctx.translate(dx, 0); drawScene(ctx, W, H, project, s, st, env); ctx.restore(); } return;
   }
   drawScene(ctx, W, H, project, cur.scene, lt, env); const th = resolveTheme(project.theme, project.team);
-  if (cur.i && lt < half && !['cut', 'slide'].includes(kind)) cover(ctx, kind, 1 + lt / half, f, th);
-  if (next && cur.end - t < half && !['cut', 'slide'].includes(nk)) cover(ctx, nk, 1 - (cur.end - t) / half, f, th);
+  if (cur.i && lt < half && !['cut', 'slide'].includes(kind) && !MIXES[kind]) cover(ctx, kind, 1 + lt / half, f, th);
+  if (next && cur.end - t < half && !['cut', 'slide'].includes(nk) && !MIXES[nk]) cover(ctx, nk, 1 - (cur.end - t) / half, f, th);
 }
 
 /** 專案用到的所有文字，讓網頁字型在開始繪製前先載入完成 */

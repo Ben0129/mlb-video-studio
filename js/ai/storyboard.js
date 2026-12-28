@@ -6,6 +6,7 @@ import { METRICS, metric, findMetric, readStat, format } from '../data/metrics.j
 import { mentionsIn, zhName } from '../data/names.js';
 import { ASSETS, asset, defaultsOf } from '../render/assets.js';
 import { SCENES, TRANSITIONS, RATIOS } from '../render/engine.js';
+import { MIXES } from '../render/mixes.js';
 import { THEMES } from '../render/theme.js';
 import { CHARTS } from '../data/table.js';
 
@@ -53,6 +54,10 @@ ${ASSETS.map((a) => `${a.id}：${a.name}${a.back ? '（只能當 bg）' : ''}${a
 
 # 數據代碼 metrics
 ${METRICS.map((m) => `${m.key}=${m.zh}`).join('、')}
+
+# 轉場 trans
+- 一般段落用 cut、slide 或 dip。下面的特殊轉場整支影片最多用 2 次，只放在換主題或公布重點之前：
+${Object.entries(MIXES).map(([k, m]) => `- ${k}：${m.use}`).join('\n')}
 
 # 節奏
 - 4 到 9 個場景。title、motion、stat 約 3–4 秒；chart、compare、player 約 5–7 秒；race 約 8 秒。前 3 秒要有鉤子。
